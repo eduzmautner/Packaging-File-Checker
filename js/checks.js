@@ -105,7 +105,10 @@ export function runChecks(model, fileInfo, cfg = defaults) {
   };
 
   const isDielineSpot = (c) => c && c.m === 'spot' && cfg.dielineSwatch.test(c.name);
-  const isSpecialSpot = (c) => c && c.m === 'spot' && !cfg.dielineSwatch.test(c.name);
+  // A special finish (UV, wafer seals, foil...): a spot swatch that is named like
+  // one, or any spot swatch on the Comments layer. Never the dieline swatch.
+  const isSpecialSpot = (c, o) => !!c && c.m === 'spot' && !cfg.dielineSwatch.test(c.name)
+    && (cfg.specialSwatch.test(c.name) || (!!o && layerRole[o.layer] === 'comments'));
   const isWhite = (c) => c && ((c.m === 'cmyk' && c.v.every((x) => x < 0.0005)) || (c.m === 'gray' && c.v[0] > 0.9995));
   const isBlack = (c) => c && ((c.m === 'cmyk' && c.v[0] < 0.0005 && c.v[1] < 0.0005 && c.v[2] < 0.0005 && c.v[3] > 0.9995) || (c.m === 'gray' && c.v[0] < 0.0005));
 
@@ -202,14 +205,14 @@ export function runChecks(model, fileInfo, cfg = defaults) {
   });
 
   // ---- 5. special coatings are simple vectors ---------------------------
-  const coatingObjs = paths.filter((o) => isSpecialSpot(o.fill) || isSpecialSpot(o.stroke));
+  const coatingObjs = paths.filter((o) => isSpecialSpot(o.fill, o) || isSpecialSpot(o.stroke, o));
   addCheck('coatings', 'Special coatings are simple vectors (not clipping masks) with no strokes applied', (r) => {
     if (!coatingObjs.length) return r.na('No special-coating spot swatches are used');
     for (const o of coatingObjs) {
-      const name = (isSpecialSpot(o.fill) ? o.fill : o.stroke).name;
+      const name = (isSpecialSpot(o.fill, o) ? o.fill : o.stroke).name;
       if (o.stroke) r.flag('fail', `stroke:${name}`, `\u201c${name}\u201d object has a stroke applied`, o);
       if (o.inClip) r.flag('fail', `clip:${name}`, `\u201c${name}\u201d object is inside a clipping mask`, o);
-      const c = isSpecialSpot(o.fill) ? o.fill : null;
+      const c = isSpecialSpot(o.fill, o) ? o.fill : null;
       if (c && c.tint < 0.999) r.flag('review', `tint:${name}:${c.tint.toFixed(2)}`, `\u201c${name}\u201d is used at ${pct(c.tint)}% tint`, o);
     }
   });
@@ -222,8 +225,15 @@ export function runChecks(model, fileInfo, cfg = defaults) {
       const l = layers[o.layer];
       if (layerRole[o.layer] !== 'artwork') r.flag('fail', `out:${o.layer}`, `Foil object is on \u201c${layerPath(o.layer)}\u201d, not inside the Artwork layer`, o);
       else if (!l || l.parent < 0) r.flag('fail', 'not-nested', 'Foil object sits directly on the Artwork layer, not in a nested layer', o);
+      else {
+        // Layers are stored bottom-up, so the top sublayer is the last child.
+        let sub = o.layer;
+        while (layers[sub].parent >= 0 && layers[layers[sub].parent].parent >= 0) sub = layers[sub].parent;
+        const siblings = layers.map((x, i) => i).filter((i) => layers[i].parent === layers[sub].parent);
+        const top = siblings[siblings.length - 1];
+        if (sub !== top) r.flag('fail', `not-top:${sub}`, `Foil layer “${layers[sub].name}” is not the top sublayer of Artwork (“${layers[top].name}” is above it)`, o);
+      }
     }
-    r.note('Stacking order (foil above printed graphics) still needs a visual check.');
   });
 
   // ---- 7. patterns -------------------------------------------------------
@@ -255,10 +265,10 @@ export function runChecks(model, fileInfo, cfg = defaults) {
     let seen = 0;
     for (const o of paths) {
       if (layerRole[o.layer] === 'dieline') continue; // covered by the dieline stroke check
-      if (o.fill && o.fill.m === 'spot') { seen++; if (!o.fillOP) r.flag('fail', `f:${o.fill.name}`, `\u201c${o.fill.name}\u201d fill is not set to overprint`, o); }
-      if (o.stroke && o.stroke.m === 'spot') { seen++; if (!o.strokeOP) r.flag('fail', `s:${o.stroke.name}`, `\u201c${o.stroke.name}\u201d stroke is not set to overprint`, o); }
+      if (isSpecialSpot(o.fill, o)) { seen++; if (!o.fillOP) r.flag('fail', `f:${o.fill.name}`, `\u201c${o.fill.name}\u201d fill is not set to overprint`, o); }
+      if (isSpecialSpot(o.stroke, o)) { seen++; if (!o.strokeOP) r.flag('fail', `s:${o.stroke.name}`, `\u201c${o.stroke.name}\u201d stroke is not set to overprint`, o); }
     }
-    if (!seen && !dieObjs.length) r.na('No spot swatches are used');
+    if (!seen && !dieObjs.length) r.na('No special-finish swatches are used');
   });
 
   // ---- 11. images --------------------------------------------------------
@@ -322,23 +332,6 @@ export function runChecks(model, fileInfo, cfg = defaults) {
     for (const u of unused) r.flag('review', `u:${u.kind}:${u.name}`, `Swatch \u201c${u.name}\u201d (${u.kind}) is not used by any vector object`, null);
     r.summary(`${plural(model.swatches.length, 'swatch', 'swatches')} in the panel`);
     if (textCount && unused.length) r.note('Swatches applied only to live text would also appear here.');
-  });
-
-  // ---- 15. naming consistency -------------------------------------------
-  addCheck('naming', 'Verbiage is the same across the Production Bar, Layers & Swatches for special coatings', (r) => {
-    const names = new Set();
-    for (const s of model.swatches) if (s.m === 'spot' && !cfg.dielineSwatch.test(s.name)) names.add(s.name);
-    for (const n of usedSpots) if (!cfg.dielineSwatch.test(n)) names.add(n);
-    if (!names.size) return r.na('No special-coating spot swatches in this file');
-    const norm = (s) => s.trim().replace(/\s+/g, ' ');
-    for (const n of names) {
-      const exact = layers.find((l) => norm(l.name) === norm(n));
-      if (exact) continue;
-      const loose = layers.find((l) => norm(l.name).toLowerCase() === norm(n).toLowerCase());
-      if (loose) r.flag('review', `case:${n}`, `Swatch \u201c${n}\u201d and layer \u201c${loose.name}\u201d are spelled differently`, null, 'Capitalisation should match exactly');
-      else r.flag('review', `nolayer:${n}`, `No layer is named after the swatch \u201c${n}\u201d`, null, `Layers: ${layers.map((l) => l.name).join(', ')}`);
-    }
-    r.note('The Production Bar wording is not read automatically; compare it by eye.');
   });
 
   // ---- file facts --------------------------------------------------------

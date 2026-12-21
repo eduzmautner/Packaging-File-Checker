@@ -297,11 +297,18 @@ export class AIParser {
         const m = /^([\d.\-eE ]*)\((.*)\) ([\d.\-eE]+)/.exec(line);
         if (!m) return null;
         const name = psString(m[2]);
+        const alt = m[1].trim().split(/\s+/).map(Number);
+        // Xk / XK is a *global process* swatch: an ordinary CMYK colour that
+        // happens to have a name (e.g. "C=52 M=37 Y=36 K=2"). Only x / X is a
+        // real spot colour, i.e. its own plate: dieline, UV, foil, Pantone.
+        if ((op === 'Xk' || op === 'XK') && alt.length === 4 && !alt.some(Number.isNaN)) {
+          return { color: { m: 'cmyk', v: alt, global: name, tint: 1 - Number(m[3]) }, stroke: op === 'XK' };
+        }
         return {
           color: {
             m: name === '[Registration]' ? 'registration' : 'spot',
             name, tint: 1 - Number(m[3]),
-            alt: m[1].trim().split(/\s+/).map(Number),
+            alt,
           },
           stroke: op.charCodeAt(op.length - 1) < 97, // upper-case = stroke
         };

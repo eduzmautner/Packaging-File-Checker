@@ -13,8 +13,13 @@ export const config = {
 
   // The spot swatch used for dielines.
   dielineSwatch: /die\s*-?\s*line/i,
-  // Spot swatches that count as foil (must sit in a layer nested inside Artwork).
+  // Spot swatches that count as foil (must sit in the top sublayer of Artwork).
   foilSwatch: /foil/i,
+  // Spot swatches that are special finishes, not printing inks. Objects using
+  // them must overprint and be simple vectors. Any spot swatch used inside the
+  // Comments layer counts too, whatever its name. A spot swatch that matches
+  // none of this (e.g. a Pantone ink in the artwork) is left alone.
+  specialSwatch: /foil|uv|gloss|matte|varnish|coating|emboss|deboss|sticker|seal|laminat/i,
 
   dielineWeightPt: 0.5,
 
