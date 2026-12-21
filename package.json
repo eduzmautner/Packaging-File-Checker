@@ -1,0 +1,19 @@
+{
+  "name": "packaging-file-checker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-only pre-flight checker for Adobe Illustrator packaging artwork",
+  "scripts": {
+    "dev": "node tools/dev-server.js",
+    "vendor": "node tools/vendor.js",
+    "check": "node tools/cli.js"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@fontsource-variable/inter": "^5.3.2",
+    "fzstd": "^0.1.1",
+    "jspdf": "^2.5.2",
+    "pdfjs-dist": "^4.10.38"
+  }
+}

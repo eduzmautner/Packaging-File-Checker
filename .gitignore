@@ -1,0 +1,8 @@
+node_modules/
+*.ai
+
+# Local-only files: internal reference documents, originals and editor settings
+.claude/
+FileReleaseChecklist_*.pdf
+Screenshot *.png
+MerkuryLogoAsset*.svg

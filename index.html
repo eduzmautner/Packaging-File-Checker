@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packaging File Checker</title>
+  <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <img class="logo" src="img/merkury-logo.svg" alt="Merkury" width="133" height="13">
+      <div class="brand">Packaging File Checker</div>
+      <p class="credit">Merkury Packaging File Checker v0.1.0 &middot; Created by Eduardo Mautner.</p>
+    </div>
+  </header>
+
+  <!-- Sticky summary of the file being reviewed -->
+  <section class="summary" id="summary" aria-label="File summary" hidden>
+    <div class="wrap summary-in">
+      <div class="sum-file">
+        <h1 id="sumTitle"></h1>
+        <div class="sum-row">
+          <div class="sum-thumb" id="sumThumb" hidden></div>
+          <div class="sum-facts" id="sumFacts"></div>
+        </div>
+      </div>
+      <div class="sum-side">
+        <div class="sum-actions">
+          <button class="btn ghost" id="btnAnother" type="button">Check another file</button>
+          <button class="btn primary" id="btnPdf" type="button" disabled>Download revision as PDF</button>
+        </div>
+        <nav class="chips" id="sumTally" aria-label="Results"></nav>
+      </div>
+      <button class="sum-toggle" id="btnCollapse" type="button" aria-expanded="true" aria-label="Collapse file summary" title="Collapse"><span class="chev" aria-hidden="true"></span></button>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <!-- 1. Upload -->
+    <section id="viewUpload" class="view">
+      <h1>Check a packaging file</h1>
+      <label class="drop" id="drop" tabindex="0">
+        <input type="file" id="fileInput" accept=".ai,.ait,application/illustrator,application/pdf" hidden>
+        <svg class="drop-icon" viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="drop-title">Drop an .ai file</span>
+        <span class="drop-sub">or click to choose one</span>
+      </label>
+      <p class="privacy">The file stays on your computer. Nothing is uploaded.</p>
+      <p class="error" id="uploadError" role="alert" hidden></p>
+    </section>
+
+    <!-- 2. Progress -->
+    <section id="viewProgress" class="view" hidden>
+      <h1 id="progressFile">Checking…</h1>
+      <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+      <p class="privacy" id="progressLabel" aria-live="polite">Opening file</p>
+    </section>
+
+    <!-- 3. Report -->
+    <section id="viewReport" class="view report" hidden></section>
+  </main>
+
+  <div class="settings">
+    <div class="settings-panel" id="settingsPanel" hidden>
+      <div class="settings-row">
+        <span id="themeLabel">Dark theme</span>
+        <button class="switch" id="themeSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="themeLabel"></button>
+      </div>
+    </div>
+    <button class="gear" id="btnSettings" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
