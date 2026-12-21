@@ -30,6 +30,9 @@ export const config = {
 
   // A CMYK value counts as whole when Illustrator would display it without decimals.
   wholeNumberTolerance: 0.005,
+  // Objects whose longest side is under this are exempt from the whole-number
+  // rule: small icons and secondary graphics are too small for it to matter.
+  wholeNumberMinSizeMM: 20,
 
   // How many example locations are kept per finding (the count is always exact).
   maxItemsPerFinding: 60,

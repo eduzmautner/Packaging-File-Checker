@@ -119,7 +119,13 @@ export function runChecks(model, fileInfo, cfg = defaults) {
   // ---- 1. whole-number CMYK ---------------------------------------------
   addCheck('whole-cmyk', 'CMYK values are whole numbers', (r) => {
     const gradientFlagged = new Set();
+    const minPt = cfg.wholeNumberMinSizeMM / 25.4 * 72;
+    let skipped = 0;
     for (const o of paths) {
+      // Small icons and secondary graphics are exempt from the decimal rule.
+      const small = !!o.bbox && Math.max(o.bbox[2] - o.bbox[0], o.bbox[3] - o.bbox[1]) < minPt;
+      let counted = false;
+      const skip = () => { if (!counted) { counted = true; skipped++; } };
       for (const role of ['fill', 'stroke']) {
         const c = o[role];
         if (!c) continue;
@@ -128,22 +134,29 @@ export function runChecks(model, fileInfo, cfg = defaults) {
         // designer only the name, e.g. "C=66 M=56 Y=53 K=29", not the stored values.
         if (c.m === 'cmyk' && c.global) continue;
         if (c.m === 'cmyk' && c.v.some(isFrac)) {
+          if (small) { skip(); continue; }
           Object.assign(r.flag('fail', `${role}:${c.v.map((x) => x.toFixed(4)).join(',')}`,
             `${Role} colour ${cmykText(c.v)}`, o, `Round to ${roundedText(c.v)}`), { cmyk: c.v, role: Role });
         } else if (c.m === 'gray' && isFrac(1 - c.v[0])) {
+          if (small) { skip(); continue; }
           Object.assign(r.flag('fail', `${role}:g${c.v[0].toFixed(4)}`, `${Role} colour K ${pct(1 - c.v[0])} (grayscale)`, o, `Round to K ${Math.round((1 - c.v[0]) * 100)}`), { cmyk: [0, 0, 0, 1 - c.v[0]], role: Role });
         } else if (c.m === 'rgb') {
           r.flag('fail', `${role}:rgb`, `${Role} uses an RGB colour (R ${Math.round(c.v[0] * 255)} G ${Math.round(c.v[1] * 255)} B ${Math.round(c.v[2] * 255)})`, o, 'Convert to CMYK with whole-number values');
         } else if (c.m === 'gradient') {
           const stops = model.gradients[c.name] || [];
           const bad = stops.filter((s) => (s.m === 'cmyk' && s.v.some(isFrac)) || s.m === 'rgb');
-          if (bad.length) {
+          if (bad.length && small && !bad.some((s) => s.m === 'rgb')) skip();
+          else if (bad.length) {
             const f = r.flag('fail', `grad:${c.name}`, `Gradient \u201c${c.name}\u201d has ${plural(bad.length, 'stop')} with fractional or non-CMYK values`, o,
               bad.filter((s) => s.m === 'cmyk').slice(0, 3).map((s) => cmykText(s.v)).join('   \u2022   '));
             gradientFlagged.add(f);
           }
         }
       }
+    }
+    if (skipped) {
+      const msg = `${plural(skipped, 'small object')} with decimal values ignored (under ${cfg.wholeNumberMinSizeMM} mm)`;
+      r.note(msg + '.'); r.summary(msg);
     }
     if (textCount) r.note(`${plural(textCount, 'live text object')} found. Colours applied to live (non-outlined) text are not read by this check.`);
   });
