@@ -1,6 +1,6 @@
 {
   "name": "packaging-file-checker",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "description": "Browser-only pre-flight checker for Adobe Illustrator packaging artwork",
