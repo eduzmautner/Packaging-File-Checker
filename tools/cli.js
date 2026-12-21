@@ -31,6 +31,7 @@ else {
   console.log(`${report.file.name} — ${info.compression}, parsed in ${((t1 - t0) / 1000).toFixed(1)}s, ${model.objects.length} objects`);
   for (const c of report.checks) {
     console.log(`[${c.status.toUpperCase().padEnd(6)}] ${c.title}${c.findings.length ? ` (${c.findings.length})` : ''}`);
+    if (c.exempt) console.log(`           note: ${c.exempt.label} ${c.exempt.rest}`);
     if (c.note) console.log(`           note: ${c.note}`);
     for (const f of c.findings.slice(0, flags.has('--all') ? 1e9 : 6)) {
       console.log(`           - ${f.message}${f.where ? `  @ ${f.where}` : ''}${f.count > 1 ? `  x${f.count}` : ''}`);

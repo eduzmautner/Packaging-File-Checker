@@ -223,10 +223,15 @@ function buildReport(file, report, renderer) {
   if (!reviews.length) root.append(h('div', { id: 'sec-review' }));
 
   root.append(section('sec-pass', 'Passed', passed.length,
-    passed.length ? h('div', { class: 'rows' }, passed.map((c) => h('div', null,
-      h('span', { class: `badge ${c.status}`, title: c.status === 'na' ? 'Does not apply' : 'Passed' }, BADGE[c.status]),
-      h('span', { class: 'grow' }, c.title),
-      h('span', { class: 'aside' }, c.status === 'na' ? 'Not in this file' : c.summary)))) : null));
+    passed.length ? h('div', { class: 'rows' }, passed.map((c) => {
+      const badge = h('span', { class: `badge ${c.status}`, title: c.status === 'na' ? 'Does not apply' : 'Passed' }, BADGE[c.status]);
+      const title = h('span', { class: 'grow' }, c.title);
+      if (!c.exempt) return h('div', null, badge, title, h('span', { class: 'aside' }, c.status === 'na' ? 'Not in this file' : c.summary));
+      // Expandable row: shows the objects the rule let through.
+      const ex = exemptBlock(c, renderer);
+      const line = h('div', { class: 'row-line', onclick: ex.toggle }, badge, title, h('span', { class: 'aside' }, ex.link, ` ${c.exempt.rest}`));
+      return h('div', { class: 'expandable' }, line, ex.panel);
+    })) : null));
 
   const eyeCount = h('span', { class: 'count' }, `0 of ${report.manual.length}`);
   root.append(h('section', { class: 'sec', id: 'sec-eye' },
@@ -292,6 +297,11 @@ function checkCard(c, renderer, jobs, open) {
           h('div', { class: 'check-n' }, plural(total, 'item'))))),
     body);
   if (c.note) body.append(h('p', { class: 'check-note' }, c.note));
+  let exemptEls = null;
+  if (c.exempt) {
+    const ex = exemptBlock(c, renderer);
+    exemptEls = [h('p', { class: 'check-note exempt-line' }, ex.link, ` ${c.exempt.rest}`), ex.panel];
+  }
 
   for (const f of c.findings) {
     const count = f.items.length || f.count > 1 ? plural(f.count, 'object') : '';
@@ -323,5 +333,57 @@ function checkCard(c, renderer, jobs, open) {
       state.shots.set(f, [{ canvas: shot.canvas }]);
     });
   }
+  if (exemptEls) body.append(...exemptEls);
   return card;
+}
+
+function findingHead(f) {
+  const count = f.items.length || f.count > 1 ? plural(f.count, 'object') : '';
+  const aside = h('span', { class: 'finding-count' }, [count, f.where].filter(Boolean).join(' \u00b7 '));
+  return f.cmyk
+    ? h('div', { class: 'finding-head colour' },
+        h('span', { class: `swatch ${f.role === 'Stroke' ? 'stroke' : 'fill'}`, style: `color:${cmykCss(f.cmyk)}` }),
+        h('span', { class: 'role' }, f.role), aside)
+    : h('div', { class: 'finding-head' }, h('span', { class: `dot ${f.severity}` }), h('span', { class: 'finding-msg' }, f.message), aside);
+}
+
+// The objects a check deliberately let through: a link that opens a panel of
+// close-ups. Collapsed by default; screenshots are drawn on first open.
+let exemptSeq = 0;
+function exemptBlock(c, renderer) {
+  const id = `exempt-${++exemptSeq}`;
+  const panel = h('div', { class: 'exempt-panel', id, hidden: '' });
+  const link = h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': id }, c.exempt.label);
+  let built = false;
+  const mine = state;
+  const build = async () => {
+    const slots = [];
+    for (const f of c.exempt.findings) {
+      const el = h('div', { class: 'finding' }, findingHead(f));
+      panel.append(el);
+      if (!renderer.available || !f.items.some((it) => it.bbox && it.ab >= 0)) continue;
+      const slot = h('figure', { class: 'shot' }, h('div', { class: 'ph' }));
+      el.append(slot);
+      slots.push([f, slot]);
+    }
+    for (const [f, slot] of slots) {
+      if (state !== mine) return;
+      try {
+        const shot = await renderer.closeup(f.items);
+        if (!shot) { slot.remove(); continue; }
+        shot.canvas.setAttribute('role', 'img');
+        shot.canvas.setAttribute('aria-label', `Screenshot: ${f.message}`);
+        slot.replaceChildren(shot.canvas);
+      } catch (err) { console.warn('screenshot failed', err); slot.remove(); }
+    }
+  };
+  const toggle = (e) => {
+    if (e) e.stopPropagation();
+    const open = panel.hidden;
+    panel.hidden = !open;
+    link.setAttribute('aria-expanded', String(open));
+    if (open && !built) { built = true; build(); }
+  };
+  link.addEventListener('click', toggle);
+  return { link, panel, toggle };
 }

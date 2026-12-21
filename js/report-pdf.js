@@ -128,6 +128,7 @@ export async function downloadPdf(state) {
     text(c.title, M + tagW + 8, W - tagW - 8, 'bold', 10.5, COLORS.ink);
     y = Math.max(y, save + 15);
     if (c.summary && !c.findings.length) { y -= 2; text(c.summary, M + tagW + 8, W - tagW - 8, 'normal', 8.5, COLORS.muted); }
+    if (c.exempt && c.findings.length) text(`${c.exempt.label} ${c.exempt.rest}.`, M + tagW + 8, W - tagW - 8, 'italic', 8.5, COLORS.muted);
     if (c.note) text(c.note, M + tagW + 8, W - tagW - 8, 'italic', 8.5, COLORS.muted);
     if (!c.findings.length) { y += 4; return; }
     y += 4;

@@ -69,6 +69,8 @@ export function runChecks(model, fileInfo, cfg = defaults) {
   const addCheck = (id, title, build) => {
     const c = { id, title, status: 'pass', summary: '', note: '', findings: [] };
     const groups = new Map();
+    const exGroups = new Map();
+    const exList = [];
     const api = {
       // Group objects that share the same problem into one finding.
       flag(severity, key, message, o, detail = '') {
@@ -86,12 +88,24 @@ export function runChecks(model, fileInfo, cfg = defaults) {
         }
         return f;
       },
+      // Objects a rule deliberately lets through, grouped like findings so the
+      // report can still show the designer what was bypassed.
+      exempt(key, message, o) {
+        let f = exGroups.get(key);
+        if (!f) { f = { severity: 'exempt', message, detail: '', where: '', count: 0, items: [], _layers: new Set() }; exGroups.set(key, f); exList.push(f); }
+        f.count++;
+        f._layers.add(layerPath(o.layer));
+        if (f.items.length < cfg.maxItemsPerFinding) f.items.push({ bbox: o.bbox, ab: boardOf(o.bbox), top: o.layer >= 0 ? layers[topOf(o.layer)].name : '', label: describe(o) });
+        return f;
+      },
+      setExempt(info) { c.exempt = { ...info, findings: exList }; },
       note(text) { c.note = c.note ? `${c.note} ${text}` : text; },
       na(text) { c.status = 'na'; c.summary = text; },
       summary(text) { c.summary = text; },
     };
     build(api, c);
-    for (const f of c.findings) {
+    exList.sort((a, b) => b.count - a.count);
+    for (const f of [...c.findings, ...exList]) {
       f.where = [...f._layers].slice(0, 3).join(', ') + (f._layers.size > 3 ? ` +${f._layers.size - 3} more` : '');
       delete f._layers;
     }
@@ -134,18 +148,18 @@ export function runChecks(model, fileInfo, cfg = defaults) {
         // designer only the name, e.g. "C=66 M=56 Y=53 K=29", not the stored values.
         if (c.m === 'cmyk' && c.global) continue;
         if (c.m === 'cmyk' && c.v.some(isFrac)) {
-          if (small) { skip(); continue; }
+          if (small) { skip(); Object.assign(r.exempt(`${role}:${c.v.map((x) => x.toFixed(4)).join(',')}`, `${Role} colour ${cmykText(c.v)}`, o), { cmyk: c.v, role: Role }); continue; }
           Object.assign(r.flag('fail', `${role}:${c.v.map((x) => x.toFixed(4)).join(',')}`,
             `${Role} colour ${cmykText(c.v)}`, o, `Round to ${roundedText(c.v)}`), { cmyk: c.v, role: Role });
         } else if (c.m === 'gray' && isFrac(1 - c.v[0])) {
-          if (small) { skip(); continue; }
+          if (small) { skip(); Object.assign(r.exempt(`${role}:g${c.v[0].toFixed(4)}`, `${Role} colour K ${pct(1 - c.v[0])} (grayscale)`, o), { cmyk: [0, 0, 0, 1 - c.v[0]], role: Role }); continue; }
           Object.assign(r.flag('fail', `${role}:g${c.v[0].toFixed(4)}`, `${Role} colour K ${pct(1 - c.v[0])} (grayscale)`, o, `Round to K ${Math.round((1 - c.v[0]) * 100)}`), { cmyk: [0, 0, 0, 1 - c.v[0]], role: Role });
         } else if (c.m === 'rgb') {
           r.flag('fail', `${role}:rgb`, `${Role} uses an RGB colour (R ${Math.round(c.v[0] * 255)} G ${Math.round(c.v[1] * 255)} B ${Math.round(c.v[2] * 255)})`, o, 'Convert to CMYK with whole-number values');
         } else if (c.m === 'gradient') {
           const stops = model.gradients[c.name] || [];
           const bad = stops.filter((s) => (s.m === 'cmyk' && s.v.some(isFrac)) || s.m === 'rgb');
-          if (bad.length && small && !bad.some((s) => s.m === 'rgb')) skip();
+          if (bad.length && small && !bad.some((s) => s.m === 'rgb')) { skip(); r.exempt(`grad:${c.name}`, `Gradient \u201c${c.name}\u201d`, o); }
           else if (bad.length) {
             const f = r.flag('fail', `grad:${c.name}`, `Gradient \u201c${c.name}\u201d has ${plural(bad.length, 'stop')} with fractional or non-CMYK values`, o,
               bad.filter((s) => s.m === 'cmyk').slice(0, 3).map((s) => cmykText(s.v)).join('   \u2022   '));
@@ -155,8 +169,9 @@ export function runChecks(model, fileInfo, cfg = defaults) {
       }
     }
     if (skipped) {
-      const msg = `${plural(skipped, 'small object')} with decimal values ignored (under ${cfg.wholeNumberMinSizeMM} mm)`;
-      r.note(msg + '.'); r.summary(msg);
+      const label = plural(skipped, 'small object');
+      const rest = `with decimal values ignored (under ${cfg.wholeNumberMinSizeMM} mm)`;
+      r.setExempt({ label, rest }); r.summary(`${label} ${rest}`);
     }
     if (textCount) r.note(`${plural(textCount, 'live text object')} found. Colours applied to live (non-outlined) text are not read by this check.`);
   });

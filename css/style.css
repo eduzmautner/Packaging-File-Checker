@@ -22,6 +22,7 @@
   --line: #e3e5e8;
   --paper: #fafafb;
   --card: #ffffff;
+  --link: #1a5fd0;
   --fail: #c62b1c;
   --fail-bg: #fdecea;
   --review: #8f5b00;
@@ -68,6 +69,7 @@
   --bar: #111111;
   --primary-bg: #ededed;
   --primary-ink: #1a1a1a;
+  --link: #7db3ff;
   --fail: #f28b7d;
   --fail-bg: #3d2522;
   --fail-solid: #d6483a;
@@ -227,6 +229,15 @@ h1 { font-size: 26px; line-height: 1.2; margin: 0 0 20px; letter-spacing: -0.01e
 .rows > *:first-child { border-top: 0; }
 .rows .grow { flex: 1; }
 .rows .aside { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.rows > .expandable { display: block; padding: 0; }
+.row-line { display: flex; gap: 14px; align-items: center; padding: 13px 0; cursor: pointer; }
+.link { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link:hover { text-decoration-thickness: 2px; }
+.link:focus-visible { outline: 3px solid #4c9ffe; outline-offset: 2px; border-radius: 2px; }
+.exempt-panel { padding: 8px 0 0 44px; border-top: 1px solid var(--line-soft); }
+.exempt-panel .finding:first-child { padding-top: 16px; }
+.check-body .exempt-panel { padding-left: 0; border-top: 0; }
+.exempt-line { margin-top: 4px; }
 .rows label { cursor: pointer; align-items: flex-start; }
 .rows input { width: 18px; height: 18px; margin: 2px 4px 0; flex: none; accent-color: var(--ink); }
 .rows label:has(input:checked) span { color: var(--muted); text-decoration: line-through; }
@@ -275,3 +286,4 @@ h1 { font-size: 26px; line-height: 1.2; margin: 0 0 20px; letter-spacing: -0.01e
 .switch[aria-checked="true"] { background: var(--ink); }
 .switch[aria-checked="true"]::after { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .gear, .switch, .switch::after { transition: none; } }
+.dot.exempt { background: var(--muted); }
