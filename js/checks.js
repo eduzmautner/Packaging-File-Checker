@@ -81,7 +81,7 @@ export function runChecks(model, fileInfo, cfg = defaults) {
         if (o) {
           f._layers.add(layerPath(o.layer));
           if (f.items.length < cfg.maxItemsPerFinding) {
-            f.items.push({ bbox: o.bbox, ab: boardOf(o.bbox), label: describe(o) + (o.hidden ? ' (hidden)' : '') });
+            f.items.push({ bbox: o.bbox, ab: boardOf(o.bbox), top: o.layer >= 0 ? layers[topOf(o.layer)].name : '', label: describe(o) + (o.hidden ? ' (hidden)' : '') });
           }
         }
         return f;
@@ -124,6 +124,9 @@ export function runChecks(model, fileInfo, cfg = defaults) {
         const c = o[role];
         if (!c) continue;
         const Role = role === 'fill' ? 'Fill' : 'Stroke';
+        // A global (named) swatch is judged by its name: Illustrator shows the
+        // designer only the name, e.g. "C=66 M=56 Y=53 K=29", not the stored values.
+        if (c.m === 'cmyk' && c.global) continue;
         if (c.m === 'cmyk' && c.v.some(isFrac)) {
           Object.assign(r.flag('fail', `${role}:${c.v.map((x) => x.toFixed(4)).join(',')}`,
             `${Role} colour ${cmykText(c.v)}`, o, `Round to ${roundedText(c.v)}`), { cmyk: c.v, role: Role });
@@ -159,7 +162,7 @@ export function runChecks(model, fileInfo, cfg = defaults) {
       }
       if (cfg.leftoverLayerNames.test(l.name.trim()) && l.parent >= 0) {
         const f = r.flag('review', `leftover:${i}`, `Layer \u201c${l.path.join(' \u203a ')}\u201d looks like a leftover (${plural(l.objectCount, 'object')})`, null, 'Rename it or move its contents to the right layer');
-        for (const o of art) if (o.layer === i && f.items.length < 12) f.items.push({ bbox: o.bbox, ab: boardOf(o.bbox), label: describe(o) });
+        for (const o of art) if (o.layer === i && f.items.length < 12) f.items.push({ bbox: o.bbox, ab: boardOf(o.bbox), top: layers[topOf(i)].name, label: describe(o) });
         f.count = l.objectCount;
       }
       const par = l.parent >= 0 ? layers[l.parent] : null;

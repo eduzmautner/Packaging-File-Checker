@@ -19,6 +19,7 @@ export class Renderer {
     this.overviews = new Map();
     this.bases = new Map();
     this.sharpBudget = 6;
+    this.hiddenLayers = new Set(); // top-level layers the saved preview leaves out
     this.queue = Promise.resolve();
     this.available = true;
     this.reason = '';
@@ -29,6 +30,12 @@ export class Renderer {
     try {
       const doc = await pdfjs.getDocument({ url, verbosity: 0 }).promise;
       const r = new Renderer(doc, url, artboards);
+      // Hidden or non-printing layers (typically Comments) are in the preview
+      // but switched off. Remember them so their findings can still be shown.
+      try {
+        const oc = await doc.getOptionalContentConfig();
+        for (const g of Object.values(oc.getGroups() || {})) if (!g.visible && g.name) r.hiddenLayers.add(g.name.trim().toLowerCase());
+      } catch { /* no layer information in the preview */ }
       const page = await r.page(0);
       const text = await page.getTextContent().catch(() => ({ items: [] }));
       const joined = text.items.map((i) => i.str || '').join(' ');
@@ -69,7 +76,14 @@ export class Renderer {
     return { x: bbox[0] - a.left, y: a.top - bbox[3], w: bbox[2] - bbox[0], h: bbox[3] - bbox[1] };
   }
 
-  async render(ab, region, outW) {
+  /** Layer settings with every layer switched on. */
+  async allLayers() {
+    const oc = await this.doc.getOptionalContentConfig();
+    for (const id of Object.keys(oc.getGroups() || {})) oc.setVisibility(id, true);
+    return oc;
+  }
+
+  async render(ab, region, outW, all = false) {
     const page = await this.page(ab);
     const scale = outW / region.w;
     const canvas = document.createElement('canvas');
@@ -79,7 +93,9 @@ export class Renderer {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const viewport = page.getViewport({ scale, offsetX: -region.x * scale, offsetY: -region.y * scale });
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    const opts = { canvasContext: ctx, viewport };
+    if (all) opts.optionalContentConfigPromise = this.allLayers();
+    await page.render(opts).promise;
     return { canvas, scale };
   }
 
@@ -88,15 +104,16 @@ export class Renderer {
    * costs several seconds no matter how small the output is, so every
    * screenshot is cut from this image instead of being drawn separately.
    */
-  base(ab) {
-    if (!this.bases.has(ab)) {
-      this.bases.set(ab, this.enqueue(async () => {
+  base(ab, all = false) {
+    const key = all ? ab + ':all' : ab;
+    if (!this.bases.has(key)) {
+      this.bases.set(key, this.enqueue(async () => {
         const a = this.artboards[ab];
         const region = { x: 0, y: 0, w: a.right - a.left, h: a.top - a.bottom };
         let scale = Math.min(8, MAX_SIDE / region.w, MAX_SIDE / region.h, Math.sqrt(MAX_AREA / (region.w * region.h)));
         for (let attempt = 0; ; attempt++) {
           try {
-            const out = await this.render(ab, region, Math.floor(region.w * scale));
+            const out = await this.render(ab, region, Math.floor(region.w * scale), all);
             // Some browsers hand back a blank canvas when it is too large.
             const probe = out.canvas.getContext('2d').getImageData(0, 0, 1, 1).data;
             if (probe[3] === 0) throw new Error('canvas too large');
@@ -108,7 +125,7 @@ export class Renderer {
         }
       }));
     }
-    return this.bases.get(ab);
+    return this.bases.get(key);
   }
 
   /** Whole-artboard image at screen size, cached. */
@@ -177,12 +194,14 @@ export class Renderer {
     w = Math.min(w, pageW); h = Math.min(h, pageH);
     const x = Math.max(0, Math.min((x0 + x1) / 2 - w / 2, pageW - w));
     const y = Math.max(0, Math.min((y0 + y1) / 2 - h / 2, pageH - h));
-    const big = await this.base(ab);
+    // Objects on a layer the preview hides need the all-layers render.
+    const all = group.some((it) => it.top && this.hiddenLayers.has(it.top.trim().toLowerCase()));
+    const big = await this.base(ab, all);
     let canvas, scale;
     if (w * big.scale < 400 && this.sharpBudget > 0) {
       // Very small detail on a very large artboard: worth a dedicated render.
       this.sharpBudget--;
-      ({ canvas, scale } = await this.render(ab, { x, y, w, h }, outW));
+      ({ canvas, scale } = await this.render(ab, { x, y, w, h }, outW, all));
     } else {
       const cw = Math.round(Math.min(outW, Math.max(600, w * big.scale)));
       scale = cw / w;
